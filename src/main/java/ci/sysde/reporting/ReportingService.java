@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import ci.sysde.common.BusinessException;
+import ci.sysde.reporting.ReportingDtos.Analysis;
+import ci.sysde.reporting.ReportingDtos.AnalysisCell;
 import ci.sysde.reporting.ReportingDtos.Collaborator;
 import ci.sysde.reporting.ReportingDtos.DeviceSync;
 import ci.sysde.reporting.ReportingDtos.Plans;
@@ -266,6 +268,43 @@ class ReportingService {
         Map<String, Object> params = new HashMap<>(periode.params(seuil()));
         params.put("pop", acteur.operateurId());
         return synthese(Niveau.DEPARTEMENT, periode, params, entites);
+    }
+
+    /**
+     * Analyse d'un secteur du chef de département : pour chaque lot, poste et famille d'activité, les activités validées de la période
+     * (prévues, réalisées, en retard). Mêmes règles que la synthèse. Un secteur hors de son périmètre est refusé.
+     */
+    @Transactional(readOnly = true)
+    Analysis analyseDuDepartement(Acteur acteur, UUID secteurId, String du, String au) {
+        exigerProfil(acteur, "Le reporting par secteur est réservé au chef de département.", Acteur.CHEF_DEPARTEMENT);
+        if (secteursDuDepartement(acteur, null).stream().noneMatch(x -> x.id().equals(secteurId))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "ACCES_REFUSE", "Ce secteur n'est pas dans votre département.");
+        }
+        Periode periode = periode(du, au);
+        List<AnalysisCell> cellules = jdbc.sql("""
+                        select lo.numero as lot, c.profil, a.categorie,
+                               count(*) as prevues,
+                               count(*) filter (where r.statut = 'TERMINEE') as realisees,
+                               count(*) filter (where (r.id is null or r.statut <> 'TERMINEE') and l.date_debut < current_date) as retard
+                          from planning.ligne_planning l
+                          join planning.plan_annuel p on p.id = l.plan_id and p.supprime_le is null
+                          join iam.compte c on c.id = p.compte_id
+                          join planning.activite a on a.id = l.activite_id
+                          join referentiel.lot lo on lo.id = l.lot_id and lo.secteur_id = :secteur
+                          left join planning.realisation r on r.ligne_id = l.id and r.supprime_le is null
+                         where l.supprime_le is null and l.date_debut >= :du and l.date_debut < :au and """ + VALIDEE + """
+                           and c.statut = 'ACTIF' and c.operateur_id = :pop and c.profil in (:profils)
+                         group by lo.numero, c.profil, a.categorie
+                         order by lo.numero, c.profil, a.categorie
+                        """)
+                .param("secteur", secteurId).param("du", periode.du()).param("au", periode.au())
+                .param("pop", acteur.operateurId()).param("profils", COLLABORATEURS)
+                .query((rs, n) -> new AnalysisCell(rs.getInt("lot"), rs.getString("profil"), rs.getString("categorie"),
+                        rs.getInt("prevues"), rs.getInt("realisees"), rs.getInt("retard")))
+                .list();
+        List<Integer> lots = jdbc.sql("select numero from referentiel.lot where secteur_id = :secteur and supprime_le is null order by numero")
+                .param("secteur", secteurId).query(Integer.class).list();
+        return new Analysis(secteurId, periode.libelleDu(), periode.libelleAu(), lots, cellules);
     }
 
     // ------------------------------------------------------------------ niveau national (administrateur, superviseur)

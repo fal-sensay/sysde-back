@@ -1,7 +1,9 @@
 package ci.sysde.reporting;
 
 import java.util.List;
+import java.util.UUID;
 
+import ci.sysde.reporting.ReportingDtos.Analysis;
 import ci.sysde.reporting.ReportingDtos.Collaborator;
 import ci.sysde.reporting.ReportingDtos.DeviceSync;
 import ci.sysde.reporting.ReportingDtos.ReportActivity;
@@ -61,6 +63,12 @@ class ReportingController {
     @GetMapping("/reporting/departement/synthese")
     Synthesis syntheseDepartement(@RequestParam(required = false) String du, @RequestParam(required = false) String au, Authentication auth) {
         return service.syntheseDuDepartement(Acteur.depuis(auth), du, au);
+    }
+
+    @GetMapping("/reporting/departement/analyse")
+    Analysis analyseDepartement(@RequestParam UUID secteurId, @RequestParam(required = false) String du, @RequestParam(required = false) String au,
+                                Authentication auth) {
+        return service.analyseDuDepartement(Acteur.depuis(auth), secteurId, du, au);
     }
 
     // ------------------------------------------------------------------ administrateur et superviseur

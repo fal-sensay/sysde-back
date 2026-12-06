@@ -50,6 +50,19 @@ public final class ReportingDtos {
     public record Plans(int validated, int submitted, int draft) {
     }
 
+    /**
+     * Un groupe d'activités prévues d'un secteur pour la période : un lot, un poste ({@code profile} : CF, CO, FS, MO ou ES) et une
+     * famille ({@code category} : VISITE, FORMATION ou RENCONTRE). {@code planned} activités validées, dont {@code done} réalisées et
+     * {@code late} non réalisées et prévues avant aujourd'hui ; les restantes sont {@code planned - done - late}. Les activités
+     * spontanées n'y figurent pas (comme dans le taux). {@code lot} est absent pour une ligne sans lot.
+     */
+    public record AnalysisCell(Integer lot, String profile, String category, int planned, int done, int late) {
+    }
+
+    /** Analyse d'un secteur : ses lots (même sans activité) et les groupes d'activités ; le front en tire les totaux, par lot, famille et poste. */
+    public record Analysis(UUID sectorId, String from, String to, List<Integer> lots, List<AnalysisCell> cells) {
+    }
+
     public record ReportSector(UUID id, String code, String name, String chiefName, int collaborators, Plans plans) {
     }
 

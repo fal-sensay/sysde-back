@@ -110,6 +110,22 @@ class ReportingIntegrationTest extends AbstractIntegrationTest {
         assertThat((Integer) ligneSecteur.get("toVerify")).isGreaterThanOrEqualTo(4);
         assertThat(secteurs).extracting(x -> x.get("code")).doesNotContain("04");                                       // secteur d'un autre opérateur
 
+        // ---- analyse du secteur : lots, postes et familles, mêmes chiffres que la synthèse
+        var analyse = cd.get().uri("/reporting/departement/analyse?secteurId=" + monSecteur.get("id") + "&du=" + JUIN).retrieve().toEntity(OBJET).getBody();
+        assertThat((List<?>) analyse.get("lots")).isNotEmpty();
+        @SuppressWarnings("unchecked") var cellules = (List<Map<String, Object>>) analyse.get("cells");
+        var cellulesMo = cellules.stream().filter(c -> "MO".equals(c.get("profile"))).toList();
+        assertThat(cellulesMo.stream().mapToInt(c -> (Integer) c.get("planned")).sum()).isEqualTo(6);
+        assertThat(cellulesMo.stream().mapToInt(c -> (Integer) c.get("done")).sum()).isEqualTo(5);
+        assertThat(cellulesMo.stream().mapToInt(c -> (Integer) c.get("late")).sum()).isEqualTo(1);
+        assertThat(cellulesMo).extracting(c -> c.get("category")).contains("FORMATION", "VISITE");
+        assertThat(cellules).extracting(c -> c.get("profile")).doesNotContain("CS", "CD", "SE");                       // collaborateurs seulement
+        assertThat(cellules).extracting(c -> c.get("profile")).doesNotContain("CO");                                   // plan soumis : ne compte pas
+        assertThat(statut(cd.get().uri("/reporting/departement/analyse?secteurId=" + UUID.randomUUID() + "&du=" + JUIN).retrieve().toEntity(OBJET)))
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(statut(s.cs().get().uri("/reporting/departement/analyse?secteurId=" + monSecteur.get("id")).retrieve().toEntity(OBJET)))
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
         // ---- niveau national : superviseur et administrateur voient les opérateurs, pas de rapport mensuel inventé
         UUID su = creerCompte(adminId, fircaId, "SU");
         var national = clientCompte(su, "SU", fircaId);
