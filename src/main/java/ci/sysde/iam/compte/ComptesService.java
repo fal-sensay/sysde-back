@@ -75,7 +75,7 @@ class ComptesService {
 
     /** Recherche paginée dans le périmètre de l'appelant ; {@code q} cherche dans le nom, les prénoms et le matricule. */
     @Transactional(readOnly = true)
-    Page<Account> lister(Acteur acteur, String q, String profil, String statut, UUID operateur, Territoire territoire, String matricule, String nom, PageRequete page, String sort) {
+    Page<Account> lister(Acteur acteur, String q, String profil, String statut, UUID operateur, Territoire territoire, String matricule, String nom, String email, PageRequete page, String sort) {
         PorteeComptes.Condition portee = portees.de(acteur);
         StringBuilder where = new StringBuilder(" and (").append(portee.sql()).append(")");
         Map<String, Object> params = new java.util.HashMap<>(portee.params());
@@ -89,7 +89,7 @@ class ComptesService {
             where.append(" and c.profil in (:profils)");
             params.put("profils", java.util.Arrays.stream(profil.split(",")).map(String::strip).filter(x -> !x.isEmpty()).toList());
         }
-        // Filtres de colonne : le matricule et le nom se cherchent séparément (contient, sans casse ni accents).
+        // Filtres de colonne : le matricule, le nom et l'e-mail se cherchent séparément (contient, sans casse ni accents).
         if (matricule != null && !matricule.isBlank()) {
             where.append(" and util.sans_accent(c.matricule) like util.sans_accent(:matricule)");
             params.put("matricule", contient(matricule));
@@ -97,6 +97,10 @@ class ComptesService {
         if (nom != null && !nom.isBlank()) {
             where.append(" and util.sans_accent(u.nom || ' ' || u.prenoms) like util.sans_accent(:nom)");
             params.put("nom", contient(nom));
+        }
+        if (email != null && !email.isBlank()) {
+            where.append(" and util.sans_accent(u.email) like util.sans_accent(:email)");
+            params.put("email", contient(email));
         }
         if (statut != null && !statut.isBlank()) {
             where.append(" and c.statut = :statut");
