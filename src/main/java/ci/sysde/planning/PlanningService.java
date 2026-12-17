@@ -214,12 +214,28 @@ public class PlanningService {
         if (!bloquerSurFrequences) {
             return;
         }
+        refuserSiNonConforme(plan, seulement, "Les dates de « ");
+    }
+
+    /**
+     * En mode BLOQUER, refuse (422) la validation d'un planning (ou d'une activité) dont les dates ne respectent pas les
+     * fréquences : le chef secteur rejette alors avec un motif pour que le collaborateur corrige. En mode AVERTIR (défaut),
+     * rien n'est refusé côté serveur ; le front, lui, bloque déjà la validation.
+     */
+    private void exigerFrequencesPourValider(PlanRow plan, UUID seulement) {
+        if (!bloquerSurFrequences) {
+            return;
+        }
+        refuserSiNonConforme(plan, seulement, "Validation impossible : les dates de « ");
+    }
+
+    private void refuserSiNonConforme(PlanRow plan, UUID seulement, String debut) {
         List<FrequencyCheck> ko = controler(plan, seulement).stream().filter(c -> !c.ok()).toList();
         if (!ko.isEmpty()) {
             FrequencyCheck premier = ko.get(0);
             int autres = ko.stream().mapToInt(c -> c.issues().size()).sum() - 1;
             throw new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "FREQUENCES_NON_CONFORMES",
-                    "Les dates de « " + premier.label() + " » ne respectent pas la fréquence : " + premier.issues().get(0)
+                    debut + premier.label() + " » ne respectent pas la fréquence : " + premier.issues().get(0)
                             + (autres > 0 ? " (et " + autres + " autre" + (autres > 1 ? "s" : "") + " point" + (autres > 1 ? "s" : "")
                             + " ; voir le contrôle des fréquences)" : ""));
         }
@@ -355,6 +371,9 @@ public class PlanningService {
     @Transactional
     AnnualPlan valider(Acteur cs, UUID planId) {
         PlanRow plan = planDeLEquipe(cs, planId);
+        if ("SOUMIS".equals(plan.statut())) {
+            exigerFrequencesPourValider(plan, null);
+        }
         int n = jdbc.sql("update planning.plan_annuel set statut = 'VALIDE', valide_le = now(), valide_par = :cs where id = :id and statut = 'SOUMIS'")
                 .param("id", planId).param("cs", cs.compteId()).update();
         if (n == 0) {
@@ -387,6 +406,11 @@ public class PlanningService {
     @Transactional
     AnnualPlan validerActivite(Acteur cs, UUID planId, UUID activiteId) {
         PlanRow plan = planDeLEquipe(cs, planId);
+        boolean soumise = jdbc.sql("select count(*) from planning.soumission_activite where plan_id = :p and activite_id = :a and statut = 'SOUMIS'")
+                .param("p", planId).param("a", activiteId).query(Integer.class).single() > 0;
+        if (soumise) {
+            exigerFrequencesPourValider(plan, activiteId);
+        }
         int n = jdbc.sql("update planning.soumission_activite set statut = 'VALIDE', decide_le = now(), decide_par = :cs, motif = null where plan_id = :p and activite_id = :a and statut = 'SOUMIS'")
                 .param("p", planId).param("a", activiteId).param("cs", cs.compteId()).update();
         if (n == 0) {
