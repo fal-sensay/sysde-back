@@ -39,12 +39,17 @@ public final class AuthDtos {
             boolean administrator,
             Operator operator,
             Sector sector,
+            Lot lot,
             Section section,
             List<String> permissions) {
     }
 
     /** Secteur de rattachement d'un compte (son affectation en cours ; le premier par code s'il en a plusieurs) ; absent sans affectation. */
     public record Sector(String code, String name) {
+    }
+
+    /** Lot de rattachement d'un compte (son affectation en cours ; le premier par numéro s'il en a plusieurs) ; absent sans affectation à un lot. */
+    public record Lot(int number) {
     }
 
     /** Section de rattachement d'un compte (son affectation en cours, profil MO) ; absente sans affectation à une section. */

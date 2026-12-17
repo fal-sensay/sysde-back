@@ -47,6 +47,18 @@ public class ComptesQuery {
                 .optional().orElse(null);
     }
 
+    /** Lot de l'affectation en cours (le premier par numéro s'il y en a plusieurs) ; nul sans affectation à un lot. */
+    private AuthDtos.Lot lotDe(UUID compteId) {
+        return jdbc.sql("""
+                        select l.numero from iam.affectation f join referentiel.lot l on l.id = f.lot_id
+                         where f.compte_id = :id and f.fin is null and f.supprime_le is null and l.supprime_le is null
+                         order by l.numero limit 1
+                        """)
+                .param("id", compteId)
+                .query((rs, n) -> new AuthDtos.Lot(rs.getInt("numero")))
+                .optional().orElse(null);
+    }
+
     /** Section de l'affectation en cours (la première par nom s'il y en a plusieurs) ; nulle sans affectation à une section. */
     private AuthDtos.Section sectionDe(UUID compteId) {
         return jdbc.sql("""
@@ -91,6 +103,7 @@ public class ComptesQuery {
                         new Operator(rs.getObject("operateur_id", UUID.class), rs.getString("acronyme"),
                                 rs.getString("denomination")),
                         secteurDe(compte.id()),
+                        lotDe(compte.id()),
                         sectionDe(compte.id()),
                         permissions))
                 .single();
