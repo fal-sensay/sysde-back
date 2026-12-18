@@ -93,9 +93,11 @@ public final class PlanningDtos {
 
     /**
      * Résultat du contrôle des dates d'une activité face à sa fréquence. {@code expected} : séances attendues sur l'année
-     * (absent si la fréquence est « par » une unité, ou ne se calcule pas) ; {@code actual} : séances programmées.
+     * (absent si la fréquence est « par » une unité, ou ne se calcule pas) ; {@code actual} : séances programmées ;
+     * {@code warnings} : à noter sans bloquer (mois sans séance d'une fréquence mensuelle ; {@code ok} les ignore).
      */
-    public record FrequencyCheck(UUID activityId, String label, boolean ok, Integer expected, int actual, List<String> issues) {
+    public record FrequencyCheck(UUID activityId, String label, boolean ok, Integer expected, int actual, List<String> issues,
+                                 List<String> warnings) {
     }
 
     /** Activité planifiable par le profil de l'appelant (référentiel en lecture seule). */

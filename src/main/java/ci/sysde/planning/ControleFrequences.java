@@ -21,7 +21,7 @@ import ci.sysde.planning.PlanningDtos.PlanLine;
  *   <li>deux séances d'une même unité ne se chevauchent pas.</li>
  * </ol>
  * Limites assumées : une unité absente du planning n'est pas détectée ; quand la fréquence dépend de la superficie de la
- * plantation (plusieurs tranches, superficie dans la base externe), ou d'une règle en texte, ou d'une période à la semaine,
+ * plantation (plusieurs tranches selon la superficie, connue dans la base externe), ou d'une règle en texte, ou d'une période à la semaine,
  * le nombre de séances n'est pas contrôlé (durée et chevauchement le sont toujours).
  */
 final class ControleFrequences {
@@ -43,11 +43,14 @@ final class ControleFrequences {
         Frequency frequence = frequenceControlable(activite);
         List<PlanLine> triees = lignes.stream().sorted(Comparator.comparing(PlanLine::date)).toList();
         List<String> problemes = new ArrayList<>();
+        List<String> avertissements = new ArrayList<>();
+        // Fréquence mensuelle : un mois sans séance (ou en deçà) est signalé sans bloquer ; un excès reste une anomalie.
+        boolean mensuelle = frequence != null && "MOIS".equals(frequence.period());
         String par = frequence != null ? frequence.per() : lierParSeul(activite);
 
         if (triees.isEmpty()) {
             if (aUneFrequence(activite)) {
-                problemes.add("Aucune séance n'est programmée.");
+                (mensuelleSeule(activite) ? avertissements : problemes).add("Aucune séance n'est programmée.");
             }
         } else if (frequence != null && frequence.count() != null) {
             List<Periode> periodes = periodes(frequence.period());
@@ -57,7 +60,7 @@ final class ControleFrequences {
                     for (Periode periode : periodes) {
                         long n = groupe.getValue().stream().filter(l -> periode.contient(l.date().getMonthValue())).count();
                         if (n != frequence.count()) {
-                            problemes.add((groupe.getKey().isEmpty() ? "" : groupe.getKey() + " : ")
+                            (mensuelle && n < frequence.count() ? avertissements : problemes).add((groupe.getKey().isEmpty() ? "" : groupe.getKey() + " : ")
                                     + pluriel(n, "séance") + " programmée" + (n > 1 ? "s" : "")
                                     + (periode.libelle().isEmpty() ? "" : " " + periode.libelle())
                                     + " pour " + pluriel(frequence.count(), "séance") + " attendue" + (frequence.count() > 1 ? "s" : "") + ".");
@@ -84,17 +87,25 @@ final class ControleFrequences {
                 derniere.put(cle, l);
             }
         }
-        return new FrequencyCheck(activite.id(), activite.label(), problemes.isEmpty(), attendu(frequence, par), triees.size(), List.copyOf(problemes));
+        return new FrequencyCheck(activite.id(), activite.label(), problemes.isEmpty(), attendu(frequence, par), triees.size(), List.copyOf(problemes),
+                List.copyOf(avertissements));
     }
 
-    /** La fréquence qui s'applique à toutes les plantations ; aucune quand elle dépend de la superficie. */
+    /**
+     * La fréquence à contrôler. Une seule ligne pour le profil : elle vaut pour chaque plantation citée dans son planning, même
+     * si elle porte une tranche de superficie (la tranche dit quelles plantations sont les siennes, pas combien de visites :
+     * « 3 par an et par plantation » = 3 visites pour chaque plantation). Plusieurs lignes selon la superficie : le nombre
+     * dépend de la plantation, qu'on ne connaît pas ici, donc il n'est pas contrôlé.
+     */
     private static Frequency frequenceControlable(PlanActivity activite) {
         List<Frequency> f = activite.frequencies();
-        if (f == null || f.size() != 1) {
-            return null;
-        }
-        Frequency unique = f.get(0);
-        return unique.minAreaHa() == null && unique.maxAreaHa() == null ? unique : null;
+        return f == null || f.size() != 1 ? null : f.get(0);
+    }
+
+    /** Toutes les fréquences de l'activité sont mensuelles : un planning sans séance est alors un avertissement. */
+    private static boolean mensuelleSeule(PlanActivity activite) {
+        return activite.frequencies() != null && !activite.frequencies().isEmpty()
+                && activite.frequencies().stream().filter(f -> f.count() != null).allMatch(f -> "MOIS".equals(f.period()));
     }
 
     private static boolean aUneFrequence(PlanActivity activite) {

@@ -54,6 +54,24 @@ class ControleFrequencesTest {
     }
 
     @Test
+    void uneFrequenceMensuelleSignaleLesMoisSansSeanceSansBloquer() {
+        var f = new Frequency(1, "MOIS", null, null, null, "");
+        // une séance en mars seulement : les 11 autres mois sont à noter, mais le contrôle reste conforme
+        var r = ControleFrequences.controler(activite(1, f), List.of(ligne(3, 5, 1, null)));
+        assertThat(r.ok()).isTrue();
+        assertThat(r.issues()).isEmpty();
+        assertThat(r.warnings()).hasSize(11).contains("0 séance programmée en janvier pour 1 séance attendue.");
+        // un planning sans aucune séance : avertissement aussi
+        var vide = ControleFrequences.controler(activite(1, f), List.of());
+        assertThat(vide.ok()).isTrue();
+        assertThat(vide.warnings()).containsExactly("Aucune séance n'est programmée.");
+        // un excès reste une anomalie bloquante
+        var trop = ControleFrequences.controler(activite(1, f), List.of(ligne(3, 5, 1, null), ligne(3, 20, 1, null)));
+        assertThat(trop.ok()).isFalse();
+        assertThat(trop.issues()).containsExactly("2 séances programmées en mars pour 1 séance attendue.");
+    }
+
+    @Test
     void parPlantationChaquePlantationDoitAtteindreLeNombre() {
         var f = new Frequency(2, "ANNEE", "PLANTATION", null, null, "");
         var r = ControleFrequences.controler(activite(1, f), List.of(
@@ -88,5 +106,20 @@ class ControleFrequencesTest {
         var activite = new PlanActivity(ACTIVITE, "VISITE", "Visite", "VISITE", 1, true, null, null, tranches);
         var lignes = new ArrayList<>(List.of(ligne(2, 1, 1, "P1")));
         assertThat(ControleFrequences.controler(activite, lignes).ok()).isTrue();
+    }
+
+    @Test
+    void uneSeuleLigneAvecTrancheDeSuperficieControleQuandMemeLeNombreParPlantation() {
+        // CO : 3 visites par an et par plantation (plantations de 25 à 50 ha) : la tranche ne dispense pas du nombre
+        var f = new Frequency(3, "ANNEE", "PLANTATION", new BigDecimal("25"), new BigDecimal("50"), "");
+        var activite = new PlanActivity(ACTIVITE, "VISITE", "Visite", "VISITE", 1, true, null, null, List.of(f));
+        var lignes = List.of(ligne(2, 1, 1, "P1"), ligne(5, 1, 1, "P1"), ligne(8, 1, 1, "P1"), ligne(3, 1, 1, "P2"));
+        var r = ControleFrequences.controler(activite, lignes);
+        assertThat(r.ok()).isFalse();
+        assertThat(r.issues()).containsExactly("Plantation P2 : 1 séance programmée pour 3 séances attendues.");
+        var complet = new ArrayList<>(lignes);
+        complet.add(ligne(6, 1, 1, "P2"));
+        complet.add(ligne(9, 1, 1, "P2"));
+        assertThat(ControleFrequences.controler(activite, complet).ok()).isTrue();
     }
 }
