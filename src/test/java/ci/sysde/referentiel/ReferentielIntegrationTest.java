@@ -305,6 +305,7 @@ class ReferentielIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void groupesDeVulgarisationEtMoniteur() {
         Equipe a = monterEquipe("GRA", "07");
         Equipe b = monterEquipe("GRB", "08");
@@ -341,6 +342,12 @@ class ReferentielIntegrationTest extends AbstractIntegrationTest {
                     .body(Map.of("lotId", lot, "sectionId", section, "name", "G3", "monitorId", invalide.toString()))
                     .retrieve().toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         }
+        // le village d'un groupe doit être un village de la section
+        assertThat(csA.put().uri("/groupes/" + groupeId).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "sectionId", section, "name", "Groupe Koffikro", "village", "Koffikro", "monitorId", mo.toString()))
+                .retrieve().onStatus(s -> true, (rq, rs) -> { }).toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        csA.put().uri("/sections/" + section).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "name", "A", "villages", List.of("Koffikro", "koffikro", "Adzopé"))).retrieve().toBodilessEntity();
         // modification : village et délégué facultatifs ; lot et section figés
         var modifie = csA.put().uri("/groupes/" + groupeId).contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("lotId", lot, "sectionId", section, "name", "Groupe Koffikro", "village", "Koffikro", "delegate", "N'Guessan", "monitorId", mo.toString()))
@@ -356,6 +363,48 @@ class ReferentielIntegrationTest extends AbstractIntegrationTest {
         assertThat(csB.put().uri("/groupes/" + groupeId).contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("lotId", lot, "sectionId", section, "name", "Piraté", "monitorId", mo.toString()))
                 .retrieve().toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // ---- moniteur et villages portés par la section (un moniteur = une section)
+        UUID libre = creerCompte(a.cs(), a.operateur(), "MO");
+        UUID libre2 = creerCompte(a.cs(), a.operateur(), "MO");
+        var avecMoniteur = csA.post().uri("/sections").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "name", "N", "monitorId", libre.toString(), "villages", List.of("Bahoua", "bahoua", "Adzopé")))
+                .retrieve().toEntity(OBJET);
+        assertThat(avecMoniteur.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(avecMoniteur.getBody()).containsEntry("monitorId", libre.toString());
+        assertThat((List<Object>) avecMoniteur.getBody().get("villages")).containsExactlyInAnyOrder("Bahoua", "Adzopé");
+        String nord = (String) avecMoniteur.getBody().get("id");
+        // un moniteur déjà responsable d'une section ne peut pas l'être d'une seconde ; un non-moniteur non plus
+        assertThat(csA.post().uri("/sections").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "name", "M", "monitorId", mo.toString()))
+                .retrieve().onStatus(s -> true, (rq, rs) -> { }).toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(csA.post().uri("/sections").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "name", "M2", "monitorId", a.cs().toString()))
+                .retrieve().onStatus(s -> true, (rq, rs) -> { }).toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        // le groupe hérite du moniteur de sa section sans qu'on l'indique
+        var heritier = csA.post().uri("/groupes").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "sectionId", nord, "name", "G1", "village", "bahoua")).retrieve().toEntity(OBJET);
+        assertThat(heritier.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(heritier.getBody()).containsEntry("monitorId", libre.toString());
+        // un village utilisé par un groupe ne se retire pas ; un village libre, si
+        assertThat(csA.put().uri("/sections/" + nord).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "name", "N", "villages", List.of("Adzopé")))
+                .retrieve().onStatus(s -> true, (rq, rs) -> { }).toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        var retire = csA.put().uri("/sections/" + nord).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "name", "N", "villages", List.of("Bahoua")))
+                .retrieve().toEntity(OBJET);
+        assertThat((List<Object>) retire.getBody().get("villages")).containsExactly("Bahoua");
+        assertThat(retire.getBody()).containsEntry("monitorId", libre.toString());   // sans monitorId : inchangé
+        // changer de moniteur : le précédent est libéré, les groupes de la section suivent
+        csA.put().uri("/sections/" + nord).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "name", "N", "monitorId", libre2.toString())).retrieve().toBodilessEntity();
+        assertThat(csA.get().uri("/groupes").retrieve().toEntity(LISTE).getBody())
+                .filteredOn(g -> g.get("sectionId").equals(nord)).extracting(g -> g.get("monitorId")).containsOnly(libre2.toString());
+        assertThat(jdbc.sql("select count(*) from iam.affectation where compte_id = :c and fin is null").param("c", libre).query(Integer.class).single()).isZero();
+        // l'ancien moniteur peut maintenant prendre une autre section
+        assertThat(csA.post().uri("/sections").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("lotId", lot, "name", "P", "monitorId", libre.toString()))
+                .retrieve().toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
     // ------------------------------------------------------------------ permissions par profil

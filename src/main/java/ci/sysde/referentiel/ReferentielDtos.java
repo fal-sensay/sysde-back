@@ -96,17 +96,24 @@ public final class ReferentielDtos {
 
     // ------------------------------------------------------------------ sections et groupes (chef secteur)
 
-    /** Le numéro de la section est attribué par le serveur ; le nom est saisi librement par le chef secteur. */
-    public record Section(UUID id, UUID lotId, String name, String description) {
+    /**
+     * Le numéro de la section est attribué par le serveur ; le nom est saisi librement par le chef secteur.
+     * {@code monitorId} : <b>compte</b> du moniteur responsable (profil MO), nul tant qu'aucun n'est désigné ;
+     * {@code villages} : villages de la section.
+     */
+    public record Section(UUID id, UUID lotId, String name, String description, UUID monitorId, List<String> villages) {
     }
 
+    /** {@code monitorId} nul : section sans moniteur ; {@code villages} nul : liste inchangée (remplacée sinon, en bloc). */
     public record SectionInput(
             @NotNull UUID lotId,
             @NotBlank @Size(max = 50) String name,
-            @Size(max = 255) String description) {
+            @Size(max = 255) String description,
+            UUID monitorId,
+            @Size(max = 200) List<@NotBlank @Size(max = 80) String> villages) {
     }
 
-    /** {@code monitorId} : identifiant du <b>compte</b> moniteur (profil MO), pas de l'utilisateur. */
+    /** {@code monitorId} : <b>compte</b> moniteur (profil MO), celui de la section ; en entrée il est facultatif (la section décide). */
     public record Group(UUID id, UUID lotId, UUID sectionId, String name, String village, String delegate, UUID monitorId) {
     }
 
@@ -116,7 +123,7 @@ public final class ReferentielDtos {
             @NotBlank @Size(max = 50) String name,
             @Size(max = 80) String village,
             @Size(max = 80) String delegate,
-            @NotNull UUID monitorId) {
+            UUID monitorId) {
     }
 
     /** Membre d'un groupe de vulgarisation : une personne (participant) et sa période d'appartenance ({@code until} nul : toujours membre). */
