@@ -35,6 +35,6 @@ public final class SuiviDtos {
      * {@code self} : la ligne de l'appelant (chef secteur).
      */
     public record TechnicianTracking(UUID accountId, String matricule, String profile, String lastName, String firstName, boolean self,
-                                     int planned, int done, int late, int toCheck, int spontaneous) {
+                                     int planned, int done, int late, int toCheck, int spontaneous, List<Integer> lots) {
     }
 }
