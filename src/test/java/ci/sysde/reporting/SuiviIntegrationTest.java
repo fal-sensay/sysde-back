@@ -139,5 +139,28 @@ class SuiviIntegrationTest extends AbstractIntegrationTest {
         assertThat(deLaSecretaire).extracting(x -> x.get("accountId")).contains(s.equipe().cs().toString(), s.mo().toString());
         assertThat(deLaSecretaire).allSatisfy(x -> assertThat(x).containsEntry("self", false));
         assertThat(statutDe(s.cs(), "/realisations/suivi?annee=1800")).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        // le contrôleur de saignée suit les CF et FS de ses lots, lui en tête, avec le numéro de leurs lots
+        var lot0 = s.equipe().lots().get(0);
+        var lot1 = s.equipe().lots().get(1);
+        var op = s.equipe().operateur();
+        var cf = creerCompte(s.equipe().cs(), op, "CF");
+        var fsMemeLot = creerCompte(s.equipe().cs(), op, "FS");
+        var fsAutreLot = creerCompte(s.equipe().cs(), op, "FS");
+        affecter(cf, op, s.equipe().secteur(), lot0, null);
+        affecter(fsMemeLot, op, s.equipe().secteur(), lot0, null);
+        affecter(fsAutreLot, op, s.equipe().secteur(), lot1, null);
+        var cfC = clientCompte(cf, "CF", op);
+        var duCf = cfC.get().uri("/realisations/suivi/equipe?annee=" + ANNEE).retrieve().toEntity(LISTE).getBody();
+        assertThat(duCf.get(0)).containsEntry("accountId", cf.toString()).containsEntry("self", true);
+        assertThat(duCf).extracting(x -> x.get("accountId")).containsExactlyInAnyOrder(cf.toString(), fsMemeLot.toString());
+        assertThat(duCf.get(1).get("lots")).isEqualTo(List.of(numeroDeLot(lot0)));
+        assertThat(statutDe(cfC, "/realisations/suivi?annee=" + ANNEE + "&accountId=" + fsMemeLot)).isEqualTo(HttpStatus.OK);
+        assertThat(statutDe(cfC, "/realisations/suivi?annee=" + ANNEE + "&accountId=" + fsAutreLot)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(statutDe(cfC, "/realisations/suivi?annee=" + ANNEE + "&accountId=" + s.mo())).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    private int numeroDeLot(java.util.UUID lot) {
+        return jdbc.sql("select numero from referentiel.lot where id = :id").param("id", lot).query(Integer.class).single();
     }
 }

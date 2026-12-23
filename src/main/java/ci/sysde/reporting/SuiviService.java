@@ -30,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class SuiviService {
 
+    private static final String CONTROLEUR_SAIGNEE = "CF";
+
     private record Ligne(UUID compteId, TrackedActivity activite) {
     }
 
@@ -59,11 +61,12 @@ class SuiviService {
     @Transactional(readOnly = true)
     List<TechnicianTracking> equipe(Acteur acteur, Integer annee) {
         int an = annee(annee);
-        if (!acteur.estProfil(Acteur.CHEF_SECTEUR, "SE")) {
-            throw new BusinessException(HttpStatus.FORBIDDEN, "ACCES_REFUSE", "Le suivi de l'équipe est réservé au chef secteur et à la secrétaire.");
+        if (!acteur.estProfil(Acteur.CHEF_SECTEUR, "SE", CONTROLEUR_SAIGNEE)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "ACCES_REFUSE",
+                    "Le suivi de l'équipe est réservé au chef secteur, à la secrétaire et au contrôleur de saignée.");
         }
         List<Technician> equipe = new ArrayList<>();
-        if (acteur.estProfil(Acteur.CHEF_SECTEUR)) {
+        if (acteur.estProfil(Acteur.CHEF_SECTEUR, CONTROLEUR_SAIGNEE)) {
             equipe.add(soi(acteur));
         }
         equipe.addAll(collaborateurs(acteur));
@@ -72,6 +75,7 @@ class SuiviService {
         }
         Map<UUID, List<TrackedActivity>> parCompte = activites(equipe.stream().map(Technician::accountId).toList(), an).stream()
                 .collect(Collectors.groupingBy(Ligne::compteId, Collectors.mapping(Ligne::activite, Collectors.toList())));
+        Map<UUID, List<Integer>> lots = lotsDe(equipe.stream().map(Technician::accountId).toList());
         return equipe.stream().map(t -> {
             List<TrackedActivity> a = parCompte.getOrDefault(t.accountId(), List.of());
             List<TrackedActivity> prevues = a.stream().filter(x -> !x.spontaneous()).toList();
@@ -80,8 +84,28 @@ class SuiviService {
                     (int) prevues.stream().filter(x -> "REALISEE".equals(x.state())).count(),
                     (int) prevues.stream().filter(x -> "EN_RETARD".equals(x.state())).count(),
                     (int) a.stream().filter(x -> x.anomaly() != null).count(),
-                    a.size() - prevues.size());
+                    a.size() - prevues.size(), lots.getOrDefault(t.accountId(), List.of()));
         }).toList();
+    }
+
+    /** Numéros des lots de l'affectation en cours de chaque compte (vide pour qui est affecté à un secteur entier). */
+    private Map<UUID, List<Integer>> lotsDe(Collection<UUID> comptes) {
+        Map<UUID, List<Integer>> par = new java.util.HashMap<>();
+        jdbc.sql("""
+                        select f.compte_id, l.numero
+                          from iam.affectation f join referentiel.lot l on l.id = f.lot_id
+                         where f.compte_id in (:comptes) and f.fin is null and f.supprime_le is null
+                         order by l.numero
+                        """)
+                .param("comptes", comptes)
+                .query((rs, n) -> {
+                    List<Integer> liste = par.computeIfAbsent(rs.getObject("compte_id", UUID.class), k -> new ArrayList<>());
+                    if (!liste.contains(rs.getInt("numero"))) {
+                        liste.add(rs.getInt("numero"));
+                    }
+                    return 0;
+                }).list();
+        return par;
     }
 
     private List<Ligne> activites(Collection<UUID> comptes, int annee) {
@@ -130,8 +154,11 @@ class SuiviService {
         return jdbc.sql(PERSONNES + " where c.id = :id").param("id", acteur.compteId()).query(SuiviService::personne).single();
     }
 
-    /** Les collaborateurs que le chef secteur ou la secrétaire peut consulter ; vide pour les autres profils. */
+    /** Les collaborateurs que le chef secteur, la secrétaire ou le contrôleur de saignée peut consulter ; vide pour les autres profils. */
     private List<Technician> collaborateurs(Acteur acteur) {
+        if (acteur.estProfil(CONTROLEUR_SAIGNEE)) {
+            return equipeDuControleur(acteur);
+        }
         boolean cs = acteur.estProfil(Acteur.CHEF_SECTEUR);
         if (!cs && !acteur.estProfil("SE")) {
             return List.of();
@@ -150,6 +177,23 @@ class SuiviService {
                 .param("op", acteur.operateurId()).param("self", acteur.compteId())
                 .param("profils", cs ? PlanningService.EQUIPE_DU_CS : PlanningService.EQUIPE_DE_LA_SECRETAIRE)
                 .param("secteurs", secteurs)
+                .query(SuiviService::personne).list();
+    }
+
+    /** Contrôleurs de saignée et formateurs affectés à un lot du contrôleur (lui-même exclu : sa ligne est ajoutée à part). */
+    private List<Technician> equipeDuControleur(Acteur acteur) {
+        Set<UUID> lots = perimetres.de(acteur).lotsEntiers();
+        if (lots.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(PERSONNES + """
+                         where c.statut = 'ACTIF' and c.supprime_le is null and c.operateur_id = :op and c.id <> :self
+                           and c.profil in ('CF', 'FS')
+                           and exists (select 1 from iam.affectation f where f.compte_id = c.id and f.fin is null
+                                          and f.supprime_le is null and f.lot_id in (:lots))
+                         order by u.nom, u.prenoms, c.id
+                        """)
+                .param("op", acteur.operateurId()).param("self", acteur.compteId()).param("lots", lots)
                 .query(SuiviService::personne).list();
     }
 
