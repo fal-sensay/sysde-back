@@ -46,7 +46,7 @@ class PlantationService {
         if (stade != null && !STADES.contains(stade)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "REQUETE_INVALIDE", "Stade inconnu : JEUNE, SAIGNEE ou DETRUITE.");
         }
-        Map<UUID, LotInfo> lots = parId(lotsVisibles(acteur, secteurId, null, lot));
+        Map<UUID, LotInfo> lots = parId(lotsAccessibles(acteur, secteurId, lot));
         String filtre = q == null || q.isBlank() ? null : q;
         List<PlantationLue> lues = plantations.lister(lots.keySet(), filtre, stade, false, MAX + 1);
         if (lues.size() > MAX) {
@@ -56,9 +56,18 @@ class PlantationService {
         return lues.stream().map(p -> dto(new Vue(p, lots.get(p.lotId())))).toList();
     }
 
-    /** Les lots que l'appelant voit, affinés par secteur, titulaire du lot et numéro de lot. */
+    /** Les lots que l'appelant voit (carte), affinés par secteur, titulaire du lot et numéro de lot. */
     List<LotInfo> lotsVisibles(Acteur acteur, UUID secteurId, UUID operateurId, Integer lot) {
-        return territoire.visibles(acteur).stream()
+        return filtrer(territoire.visibles(acteur), secteurId, operateurId, lot);
+    }
+
+    /** Les lots dont l'appelant consulte les plantations (son affectation : le lot d'un technicien, pas tout son secteur). */
+    private List<LotInfo> lotsAccessibles(Acteur acteur, UUID secteurId, Integer lot) {
+        return filtrer(territoire.accessibles(acteur), secteurId, null, lot);
+    }
+
+    private static List<LotInfo> filtrer(List<LotInfo> lotsDuTerritoire, UUID secteurId, UUID operateurId, Integer lot) {
+        return lotsDuTerritoire.stream()
                 .filter(l -> secteurId == null || l.secteurId().equals(secteurId))
                 .filter(l -> operateurId == null || operateurId.equals(l.operateurId()))
                 .filter(l -> lot == null || l.numero() == lot)
@@ -102,7 +111,7 @@ class PlantationService {
     private Vue visible(Acteur acteur, String id) {
         UUID uuid = identifiant(id);
         PlantationLue p = plantations.trouver(uuid).orElseThrow(PlantationService::introuvable);
-        LotInfo lot = parId(territoire.visibles(acteur)).get(p.lotId());
+        LotInfo lot = parId(territoire.accessibles(acteur)).get(p.lotId());
         if (lot == null) {
             throw introuvable();
         }

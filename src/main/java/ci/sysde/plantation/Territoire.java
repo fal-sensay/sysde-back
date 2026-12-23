@@ -3,6 +3,7 @@ package ci.sysde.plantation;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -44,6 +45,24 @@ class Territoire {
         Perimetre p = perimetres.de(acteur);
         return tous().stream()
                 .filter(l -> p.estNational() || (l.operateurId() != null && p.voitSecteur(l.operateurId(), l.secteurId())))
+                .toList();
+    }
+
+    /**
+     * Lots dont l'appelant peut consulter les plantations : ceux de son affectation (secteur entier, lot, ou lot de sa section).
+     * Plus étroit que {@link #visibles} : un technicien affecté à un lot ne voit pas les plantations des autres lots du secteur.
+     */
+    List<LotInfo> accessibles(Acteur acteur) {
+        Perimetre p = perimetres.de(acteur);
+        List<LotInfo> visibles = visibles(acteur);
+        if (p.etendue() != Perimetre.Etendue.AFFECTATIONS) {
+            return visibles;
+        }
+        Set<UUID> lotsDesSections = p.sections().isEmpty() ? Set.of()
+                : Set.copyOf(jdbc.sql("select lot_id from referentiel.section where id in (:ids)")
+                        .param("ids", p.sections()).query(UUID.class).list());
+        return visibles.stream()
+                .filter(l -> p.voitLot(l.operateurId(), l.secteurId(), l.id()) || lotsDesSections.contains(l.id()))
                 .toList();
     }
 

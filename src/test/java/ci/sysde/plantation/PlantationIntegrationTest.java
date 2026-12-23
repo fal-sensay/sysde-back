@@ -77,6 +77,15 @@ class PlantationIntegrationTest extends AbstractIntegrationTest {
         assertThat(liste(j.a().moC(), "/plantations").stream().map(p -> p.get("id")).toList()).contains(j.p1());
         assertThat(liste(j.a().cs(), "/plantations?lot=" + j.lotA1()).stream().map(p -> p.get("id")).toList())
                 .contains(j.p2()).doesNotContain(j.p1());
+        // un technicien affecté à un lot ne voit que les plantations de ce lot, pas celles des autres lots du secteur
+        UUID technicien = creerCompte(j.a().equipe().cs(), j.a().equipe().operateur(), "CF");
+        affecter(technicien, j.a().equipe().operateur(), j.a().equipe().secteur(), j.a().equipe().lots().get(1), null);
+        RestClient co = clientCompte(technicien, "CF", j.a().equipe().operateur());
+        assertThat(liste(co, "/plantations").stream().map(p -> p.get("id")).toList())
+                .contains(j.p2()).doesNotContain(j.p1(), j.p3(), j.pb());
+        assertThat(liste(co, "/plantations?lot=" + j.lotA0())).isEmpty();
+        int statut = co.get().uri("/plantations/" + j.p1()).exchange((rq, rs) -> rs.getStatusCode().value());
+        assertThat(statut).isEqualTo(404);
         assertThat(liste(j.a().cs(), "/plantations?q=zzz-introuvable")).isEmpty();
         // la recherche ignore la casse et les accents
         assertThat(liste(j.a().cs(), "/plantations?q=" + j.code1().toLowerCase())).hasSize(1);
