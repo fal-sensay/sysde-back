@@ -48,7 +48,8 @@ class PlantationService {
         }
         Map<UUID, LotInfo> lots = parId(lotsAccessibles(acteur, secteurId, lot));
         String filtre = q == null || q.isBlank() ? null : q;
-        List<PlantationLue> lues = plantations.lister(lots.keySet(), filtre, stade, false, MAX + 1);
+        List<PlantationLue> lues = plantations.lister(lots.keySet(), filtre, stade, false, MAX + 1).stream()
+                .filter(p -> dansSesSections(acteur, p)).toList();
         if (lues.size() > MAX) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "REQUETE_INVALIDE",
                     "Trop de plantations (plus de " + MAX + ") : filtrez par secteur, lot ou recherche.");
@@ -112,10 +113,21 @@ class PlantationService {
         UUID uuid = identifiant(id);
         PlantationLue p = plantations.trouver(uuid).orElseThrow(PlantationService::introuvable);
         LotInfo lot = parId(territoire.accessibles(acteur)).get(p.lotId());
-        if (lot == null) {
+        if (lot == null || !dansSesSections(acteur, p)) {
             throw introuvable();
         }
         return new Vue(p, lot);
+    }
+
+    /**
+     * Le contrôleur ordinaire est affecté à des sections : il ne voit que les plantations de celles-ci, pas tout le lot.
+     * Les autres profils ne sont pas restreints ici (leur périmètre est celui de {@link Territoire#accessibles}).
+     */
+    private boolean dansSesSections(Acteur acteur, PlantationLue p) {
+        if (!acteur.estProfil("CO")) {
+            return true;
+        }
+        return p.sectionId() != null && territoire.perimetre(acteur).sections().contains(p.sectionId());
     }
 
     private static Map<UUID, LotInfo> parId(List<LotInfo> lots) {
