@@ -86,6 +86,13 @@ class PlantationIntegrationTest extends AbstractIntegrationTest {
         assertThat(liste(co, "/plantations?lot=" + j.lotA0())).isEmpty();
         int statut = co.get().uri("/plantations/" + j.p1()).exchange((rq, rs) -> rs.getStatusCode().value());
         assertThat(statut).isEqualTo(404);
+        // un contrôleur ordinaire ne voit que les plantations de ses sections, pas tout le lot
+        assertThat(affecter(j.a().cs(), j.p1(), j.a().section())).isEqualTo(HttpStatus.OK);
+        RestClient ordinaire = clientCompte(j.a().co(), "CO", j.a().equipe().operateur());
+        assertThat(liste(ordinaire, "/plantations").stream().map(p -> p.get("id")).toList())
+                .contains(j.p1()).doesNotContain(j.p3(), j.p2(), j.pb());
+        int horsSection = ordinaire.get().uri("/plantations/" + j.p3()).exchange((rq, rs) -> rs.getStatusCode().value());
+        assertThat(horsSection).isEqualTo(404);
         assertThat(liste(j.a().cs(), "/plantations?q=zzz-introuvable")).isEmpty();
         // la recherche ignore la casse et les accents
         assertThat(liste(j.a().cs(), "/plantations?q=" + j.code1().toLowerCase())).hasSize(1);
