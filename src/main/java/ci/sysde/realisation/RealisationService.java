@@ -361,7 +361,7 @@ public class RealisationService {
     }
 
     /**
-     * Qui voit quoi (CONSULTER_ACTIVITE) : chacun ses réalisations ; le chef secteur et la secrétaire, celles de leur secteur ; le contrôleur de saignée, celles des CF et FS de ses lots ;
+     * Qui voit quoi (CONSULTER_ACTIVITE) : chacun ses réalisations ; le chef secteur et la secrétaire, celles de leur secteur ; le contrôleur de saignée, celles des CF et FS de ses lots ; le contrôleur ordinaire, celles des CO et MO de ses sections ;
      * le chef de département, celles de son opérateur ; l'administrateur et le superviseur, tout opérateur technique.
      * Conditions sur les alias {@code c} (compte) et {@code o} (opérateur du compte).
      */
@@ -388,6 +388,14 @@ public class RealisationService {
                 sql += " or (c.operateur_id = :pop and c.profil in ('CF', 'FS') and exists (select 1 from iam.affectation f where f.compte_id = c.id"
                         + " and f.fin is null and f.supprime_le is null and f.lot_id in (:lots)))";
                 params.put("lots", p.lotsEntiers());
+            }
+        } else if (acteur.estProfil("CO")) {
+            // Le contrôleur ordinaire suit les contrôleurs ordinaires et moniteurs affectés à ses sections.
+            Perimetre p = perimetres.de(acteur);
+            if (!p.sections().isEmpty()) {
+                sql += " or (c.operateur_id = :pop and c.profil in ('CO', 'MO') and exists (select 1 from iam.affectation f where f.compte_id = c.id"
+                        + " and f.fin is null and f.supprime_le is null and f.section_id in (:sections)))";
+                params.put("sections", p.sections());
             }
         }
         return new Portee(sql, params);

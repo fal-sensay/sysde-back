@@ -123,7 +123,9 @@ class SuiviIntegrationTest extends AbstractIntegrationTest {
         String duMo = "/realisations/suivi?annee=" + ANNEE + "&accountId=" + s.mo();
 
         assertThat(statutDe(s.moC(), duMo)).isEqualTo(HttpStatus.OK);
-        assertThat(statutDe(coC, duMo)).isEqualTo(HttpStatus.NOT_FOUND);
+        // le contrôleur ordinaire de la même section suit son moniteur ; celui d'un autre secteur ne le voit pas
+        assertThat(statutDe(coC, duMo)).isEqualTo(HttpStatus.OK);
+        assertThat(statutDe(clientCompte(autre.co(), "CO", autre.equipe().operateur()), duMo)).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(statutDe(s.cs(), duMo)).isEqualTo(HttpStatus.OK);
         assertThat(statutDe(s.seC(), duMo)).isEqualTo(HttpStatus.OK);
         assertThat(statutDe(autre.cs(), duMo)).isEqualTo(HttpStatus.NOT_FOUND);
@@ -158,6 +160,22 @@ class SuiviIntegrationTest extends AbstractIntegrationTest {
         assertThat(statutDe(cfC, "/realisations/suivi?annee=" + ANNEE + "&accountId=" + fsMemeLot)).isEqualTo(HttpStatus.OK);
         assertThat(statutDe(cfC, "/realisations/suivi?annee=" + ANNEE + "&accountId=" + fsAutreLot)).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(statutDe(cfC, "/realisations/suivi?annee=" + ANNEE + "&accountId=" + s.mo())).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void leControleurOrdinaireSuitLesCoEtMoDeSesSections() {
+        Secteur s = secteur("SO", "05");
+        var eq = s.equipe();
+        var op = eq.operateur();
+        var autreSection = sectionDe(eq, "Sud-" + UUID.randomUUID().toString().substring(0, 8));
+        var moAutre = creerCompte(eq.cs(), op, "MO");
+        affecter(moAutre, op, eq.secteur(), eq.lots().get(0), autreSection);
+        var coC = clientCompte(s.co(), "CO", op);
+        var equipe = coC.get().uri("/realisations/suivi/equipe?annee=" + ANNEE).retrieve().toEntity(LISTE).getBody();
+        assertThat(equipe.get(0)).containsEntry("accountId", s.co().toString()).containsEntry("self", true);
+        assertThat(equipe).extracting(x -> x.get("accountId")).containsExactlyInAnyOrder(s.co().toString(), s.mo().toString());
+        assertThat(statutDe(coC, "/realisations/suivi?annee=" + ANNEE + "&accountId=" + s.mo())).isEqualTo(HttpStatus.OK);
+        assertThat(statutDe(coC, "/realisations/suivi?annee=" + ANNEE + "&accountId=" + moAutre)).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     private int numeroDeLot(java.util.UUID lot) {
