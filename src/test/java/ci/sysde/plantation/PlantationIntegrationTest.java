@@ -73,8 +73,8 @@ class PlantationIntegrationTest extends AbstractIntegrationTest {
         assertThat(une).containsEntry("operator", "PL01").containsEntry("lot", j.lotA0()).containsEntry("stage", "SAIGNEE")
                 .containsEntry("geolocated", true).containsEntry("clone", "PB260").containsEntry("plantedYear", 2015)
                 .containsEntry("tappingYear", 2018).doesNotContainKeys("sectionId", "planterPhone", "contact", "idCardNumber");
-        // un moniteur du secteur voit son secteur ; le filtre par lot et la recherche affinent
-        assertThat(liste(j.a().moC(), "/plantations").stream().map(p -> p.get("id")).toList()).contains(j.p1());
+        // un moniteur ne voit que les plantations de sa section (aucune n'est encore affectée) ; le filtre par lot et la recherche affinent
+        assertThat(liste(j.a().moC(), "/plantations")).isEmpty();
         assertThat(liste(j.a().cs(), "/plantations?lot=" + j.lotA1()).stream().map(p -> p.get("id")).toList())
                 .contains(j.p2()).doesNotContain(j.p1());
         // un technicien affecté à un lot ne voit que les plantations de ce lot, pas celles des autres lots du secteur
@@ -90,6 +90,10 @@ class PlantationIntegrationTest extends AbstractIntegrationTest {
         assertThat(affecter(j.a().cs(), j.p1(), j.a().section())).isEqualTo(HttpStatus.OK);
         RestClient ordinaire = clientCompte(j.a().co(), "CO", j.a().equipe().operateur());
         assertThat(liste(ordinaire, "/plantations").stream().map(p -> p.get("id")).toList())
+                .contains(j.p1()).doesNotContain(j.p3(), j.p2(), j.pb());
+        // le moniteur de la même section : mêmes plantations
+        RestClient moniteur = j.a().moC();
+        assertThat(liste(moniteur, "/plantations").stream().map(p -> p.get("id")).toList())
                 .contains(j.p1()).doesNotContain(j.p3(), j.p2(), j.pb());
         int horsSection = ordinaire.get().uri("/plantations/" + j.p3()).exchange((rq, rs) -> rs.getStatusCode().value());
         assertThat(horsSection).isEqualTo(404);

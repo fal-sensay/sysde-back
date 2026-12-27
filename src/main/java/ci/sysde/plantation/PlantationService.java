@@ -120,11 +120,11 @@ class PlantationService {
     }
 
     /**
-     * Le contrôleur ordinaire est affecté à des sections : il ne voit que les plantations de celles-ci, pas tout le lot.
+     * Le contrôleur ordinaire et le moniteur sont affectés à des sections : ils ne voient que les plantations de celles-ci, pas tout le lot.
      * Les autres profils ne sont pas restreints ici (leur périmètre est celui de {@link Territoire#accessibles}).
      */
     private boolean dansSesSections(Acteur acteur, PlantationLue p) {
-        if (!acteur.estProfil("CO")) {
+        if (!acteur.estProfil("CO", "MO")) {
             return true;
         }
         return p.sectionId() != null && territoire.perimetre(acteur).sections().contains(p.sectionId());
