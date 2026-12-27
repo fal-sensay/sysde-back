@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 class SuiviService {
 
     private static final String CONTROLEUR_SAIGNEE = "CF";
+    private static final String CONTROLEUR_ORDINAIRE = "CO";
 
     private record Ligne(UUID compteId, TrackedActivity activite) {
     }
@@ -61,12 +62,12 @@ class SuiviService {
     @Transactional(readOnly = true)
     List<TechnicianTracking> equipe(Acteur acteur, Integer annee) {
         int an = annee(annee);
-        if (!acteur.estProfil(Acteur.CHEF_SECTEUR, "SE", CONTROLEUR_SAIGNEE)) {
+        if (!acteur.estProfil(Acteur.CHEF_SECTEUR, "SE", CONTROLEUR_SAIGNEE, CONTROLEUR_ORDINAIRE)) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "ACCES_REFUSE",
-                    "Le suivi de l'équipe est réservé au chef secteur, à la secrétaire et au contrôleur de saignée.");
+                    "Le suivi de l'équipe est réservé au chef secteur, à la secrétaire et aux contrôleurs de saignée et ordinaire.");
         }
         List<Technician> equipe = new ArrayList<>();
-        if (acteur.estProfil(Acteur.CHEF_SECTEUR, CONTROLEUR_SAIGNEE)) {
+        if (acteur.estProfil(Acteur.CHEF_SECTEUR, CONTROLEUR_SAIGNEE, CONTROLEUR_ORDINAIRE)) {
             equipe.add(soi(acteur));
         }
         equipe.addAll(collaborateurs(acteur));
@@ -159,6 +160,9 @@ class SuiviService {
         if (acteur.estProfil(CONTROLEUR_SAIGNEE)) {
             return equipeDuControleur(acteur);
         }
+        if (acteur.estProfil(CONTROLEUR_ORDINAIRE)) {
+            return equipeDeLaSection(acteur);
+        }
         boolean cs = acteur.estProfil(Acteur.CHEF_SECTEUR);
         if (!cs && !acteur.estProfil("SE")) {
             return List.of();
@@ -194,6 +198,23 @@ class SuiviService {
                          order by u.nom, u.prenoms, c.id
                         """)
                 .param("op", acteur.operateurId()).param("self", acteur.compteId()).param("lots", lots)
+                .query(SuiviService::personne).list();
+    }
+
+    /** Contrôleurs ordinaires et moniteurs affectés à une section du contrôleur (lui-même exclu : sa ligne est ajoutée à part). */
+    private List<Technician> equipeDeLaSection(Acteur acteur) {
+        Set<UUID> sections = perimetres.de(acteur).sections();
+        if (sections.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(PERSONNES + """
+                         where c.statut = 'ACTIF' and c.supprime_le is null and c.operateur_id = :op and c.id <> :self
+                           and c.profil in ('CO', 'MO')
+                           and exists (select 1 from iam.affectation f where f.compte_id = c.id and f.fin is null
+                                          and f.supprime_le is null and f.section_id in (:sections))
+                         order by u.nom, u.prenoms, c.id
+                        """)
+                .param("op", acteur.operateurId()).param("self", acteur.compteId()).param("sections", sections)
                 .query(SuiviService::personne).list();
     }
 
