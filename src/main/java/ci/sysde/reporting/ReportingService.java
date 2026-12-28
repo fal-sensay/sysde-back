@@ -46,8 +46,8 @@ import org.springframework.transaction.annotation.Transactional;
 class ReportingService {
 
     static final List<String> COLLABORATEURS = List.of("CF", "CO", "FS", "MO", "ES");
-    /** L'analyse nationale compte aussi le chef secteur (son planning est validé d'office). */
-    private static final List<String> POSTES_ANALYSE_NATIONALE = List.of("CS", "CF", "CO", "FS", "MO", "ES");
+    /** Le niveau national (synthèse, opérateurs, analyse) compte aussi le chef secteur, dont le planning est validé d'office. */
+    private static final List<String> POSTES_NATIONAUX = List.of("CS", "CF", "CO", "FS", "MO", "ES");
     private static final int ACTIVITES_MAX = 5000;
     private static final int MOIS_MAX = 24;
 
@@ -334,7 +334,7 @@ class ReportingService {
                          where o.type = 'TECHNIQUE' and o.supprime_le is null
                          order by o.acronyme
                         """)
-                .param("profils", COLLABORATEURS).param("an", an)
+                .param("profils", POSTES_NATIONAUX).param("an", an)
                 .query((rs, n) -> {
                     int total = rs.getInt("collaborateurs");
                     int valides = rs.getInt("valides");
@@ -380,7 +380,7 @@ class ReportingService {
                          group by c.operateur_id, c.profil, a.categorie
                          order by c.operateur_id, c.profil, a.categorie
                         """)
-                .param("du", periode.du()).param("au", periode.au()).param("profils", POSTES_ANALYSE_NATIONALE).param("op", operateurId)
+                .param("du", periode.du()).param("au", periode.au()).param("profils", POSTES_NATIONAUX).param("op", operateurId)
                 .query((rs, n) -> new OperatorCell(rs.getObject("operateur_id", UUID.class), rs.getString("profil"), rs.getString("categorie"),
                         rs.getInt("prevues"), rs.getInt("realisees"), rs.getInt("retard")))
                 .list();
@@ -404,13 +404,14 @@ class ReportingService {
 
     /** Regroupe les activités validées de la période par entité ; les entités sans activité figurent à zéro. */
     private Synthesis synthese(Niveau niveau, Periode periode, Map<String, Object> params, List<ReportRow> entites) {
+        List<String> profils = niveau == Niveau.NATIONAL ? POSTES_NATIONAUX : COLLABORATEURS;
         Map<UUID, int[]> chiffres = new HashMap<>();   // prévues, réalisées, en retard, à vérifier, spontanées, spontanées à vérifier
         jdbc.sql("select " + niveau.entite + " as ent_id, count(*) as prevues, count(*) filter (where t.realisee_le is not null) as realisees,"
                         + " count(*) filter (where t.realisee_le is null and t.prevue_le < current_date) as retard,"
                         + " count(*) filter (where t.anomalie is not null) as a_verifier"
                         + " from (" + ACTIVITES_DE_LA_PERIODE + ") t join iam.compte c on c.id = t.compte_id " + niveau.jointures
                         + " where c.statut = 'ACTIF' and c.profil in (:profils) and " + niveau.portee + " group by " + niveau.entite)
-                .params(params).param("profils", COLLABORATEURS)
+                .params(params).param("profils", profils)
                 .query((rs, n) -> chiffres.put(rs.getObject("ent_id", UUID.class),
                         new int[] {rs.getInt("prevues"), rs.getInt("realisees"), rs.getInt("retard"), rs.getInt("a_verifier"), 0, 0}))
                 .list();
@@ -418,7 +419,7 @@ class ReportingService {
         jdbc.sql("select " + niveau.entite + " as ent_id, count(*) as spontanees, count(*) filter (where t.anomalie is not null) as a_verifier"
                         + " from (" + ACTIVITES_SPONTANEES + ") t join iam.compte c on c.id = t.compte_id " + niveau.jointures
                         + " where c.statut = 'ACTIF' and c.profil in (:profils) and " + niveau.portee + " group by " + niveau.entite)
-                .params(params).param("profils", COLLABORATEURS)
+                .params(params).param("profils", profils)
                 .query((rs, n) -> {
                     int[] c = chiffres.computeIfAbsent(rs.getObject("ent_id", UUID.class), k -> new int[6]);
                     c[4] = rs.getInt("spontanees");
