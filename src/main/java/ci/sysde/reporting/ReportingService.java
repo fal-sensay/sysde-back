@@ -13,6 +13,8 @@ import java.util.UUID;
 import ci.sysde.common.BusinessException;
 import ci.sysde.reporting.ReportingDtos.Analysis;
 import ci.sysde.reporting.ReportingDtos.AnalysisCell;
+import ci.sysde.reporting.ReportingDtos.NationalAnalysis;
+import ci.sysde.reporting.ReportingDtos.OperatorCell;
 import ci.sysde.reporting.ReportingDtos.Collaborator;
 import ci.sysde.reporting.ReportingDtos.DeviceSync;
 import ci.sysde.reporting.ReportingDtos.Plans;
@@ -346,6 +348,41 @@ class ReportingService {
         Periode periode = periode(du, au);
         List<ReportRow> entites = operateurs(acteur, null).stream().map(o -> vide(new Entite(o.id(), o.acronym()))).toList();
         return synthese(Niveau.NATIONAL, periode, new HashMap<>(periode.params(seuil())), entites);
+    }
+
+    /**
+     * Analyse nationale : pour chaque opérateur technique, poste et famille d'activité, les activités validées de la période
+     * (prévues, réalisées, en retard). Mêmes règles que la synthèse ; {@code operateurId} limite à un opérateur (inconnu : 404).
+     */
+    @Transactional(readOnly = true)
+    NationalAnalysis analyseNationale(Acteur acteur, UUID operateurId, String du, String au) {
+        exigerNational(acteur);
+        if (operateurId != null && operateurs(acteur, null).stream().noneMatch(o -> o.id().equals(operateurId))) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "OPERATEUR_INTROUVABLE", "Opérateur technique introuvable.");
+        }
+        Periode periode = periode(du, au);
+        List<OperatorCell> cellules = jdbc.sql("""
+                        select c.operateur_id, c.profil, a.categorie,
+                               count(*) as prevues,
+                               count(*) filter (where r.statut = 'TERMINEE') as realisees,
+                               count(*) filter (where (r.id is null or r.statut <> 'TERMINEE') and l.date_debut < current_date) as retard
+                          from planning.ligne_planning l
+                          join planning.plan_annuel p on p.id = l.plan_id and p.supprime_le is null
+                          join iam.compte c on c.id = p.compte_id
+                          join referentiel.operateur o on o.id = c.operateur_id
+                          join planning.activite a on a.id = l.activite_id
+                          left join planning.realisation r on r.ligne_id = l.id and r.supprime_le is null
+                         where l.supprime_le is null and l.date_debut >= :du and l.date_debut < :au and """ + VALIDEE + """
+                           and c.statut = 'ACTIF' and c.profil in (:profils) and o.type = 'TECHNIQUE'
+                           and (cast(:op as uuid) is null or c.operateur_id = cast(:op as uuid))
+                         group by c.operateur_id, c.profil, a.categorie
+                         order by c.operateur_id, c.profil, a.categorie
+                        """)
+                .param("du", periode.du()).param("au", periode.au()).param("profils", COLLABORATEURS).param("op", operateurId)
+                .query((rs, n) -> new OperatorCell(rs.getObject("operateur_id", UUID.class), rs.getString("profil"), rs.getString("categorie"),
+                        rs.getInt("prevues"), rs.getInt("realisees"), rs.getInt("retard")))
+                .list();
+        return new NationalAnalysis(periode.libelleDu(), periode.libelleAu(), cellules);
     }
 
     // ------------------------------------------------------------------ calcul

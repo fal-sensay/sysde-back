@@ -63,6 +63,17 @@ public final class ReportingDtos {
     public record Analysis(UUID sectorId, String from, String to, List<Integer> lots, List<AnalysisCell> cells) {
     }
 
+    /**
+     * Un groupe d'activités prévues d'un opérateur pour la période : un poste ({@code profile} : CF, CO, FS, MO ou ES) et une famille
+     * ({@code category} : VISITE, FORMATION ou RENCONTRE). Mêmes règles que {@link AnalysisCell}, sans le lot.
+     */
+    public record OperatorCell(UUID operatorId, String profile, String category, int planned, int done, int late) {
+    }
+
+    /** Analyse nationale : un groupe par opérateur × poste × famille ; le front en tire les totaux, par famille, poste et opérateur. */
+    public record NationalAnalysis(String from, String to, List<OperatorCell> cells) {
+    }
+
     public record ReportSector(UUID id, String code, String name, String chiefName, int collaborators, Plans plans) {
     }
 
