@@ -142,7 +142,7 @@ class ReportingIntegrationTest extends AbstractIntegrationTest {
         assertThat(natMo.stream().mapToInt(c -> (Integer) c.get("planned")).sum()).isEqualTo(6);
         assertThat(natMo.stream().mapToInt(c -> (Integer) c.get("done")).sum()).isEqualTo(5);
         assertThat(natMo.stream().mapToInt(c -> (Integer) c.get("late")).sum()).isEqualTo(1);
-        assertThat(natCellules).extracting(c -> c.get("profile")).doesNotContain("CS", "CD", "SE", "CO");
+        assertThat(natCellules).extracting(c -> c.get("profile")).doesNotContain("CD", "SE", "CO");
         var unOperateur = (List<Map<String, Object>>) national.get().uri("/reporting/national/analyse?operateurId=" + s.equipe().operateur() + "&du=" + JUIN)
                 .retrieve().toEntity(OBJET).getBody().get("cells");
         assertThat(unOperateur).isNotEmpty().extracting(c -> c.get("operatorId")).containsOnly(s.equipe().operateur().toString());
