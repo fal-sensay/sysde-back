@@ -6,6 +6,7 @@ import java.util.UUID;
 import ci.sysde.reporting.ReportingDtos.Analysis;
 import ci.sysde.reporting.ReportingDtos.Collaborator;
 import ci.sysde.reporting.ReportingDtos.DeviceSync;
+import ci.sysde.reporting.ReportingDtos.NationalAnalysis;
 import ci.sysde.reporting.ReportingDtos.ReportActivity;
 import ci.sysde.reporting.ReportingDtos.ReportOperator;
 import ci.sysde.reporting.ReportingDtos.ReportSector;
@@ -81,5 +82,11 @@ class ReportingController {
     @GetMapping("/reporting/national/synthese")
     Synthesis syntheseNationale(@RequestParam(required = false) String du, @RequestParam(required = false) String au, Authentication auth) {
         return service.syntheseNationale(Acteur.depuis(auth), du, au);
+    }
+
+    @GetMapping("/reporting/national/analyse")
+    NationalAnalysis analyseNationale(@RequestParam(required = false) UUID operateurId, @RequestParam(required = false) String du,
+                                      @RequestParam(required = false) String au, Authentication auth) {
+        return service.analyseNationale(Acteur.depuis(auth), operateurId, du, au);
     }
 }

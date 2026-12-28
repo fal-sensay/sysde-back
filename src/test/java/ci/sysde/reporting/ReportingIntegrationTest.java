@@ -135,6 +135,20 @@ class ReportingIntegrationTest extends AbstractIntegrationTest {
         assertThat((Integer) op.get("collaborators")).isGreaterThanOrEqualTo(2);
         var natSynthese = national.get().uri("/reporting/national/synthese?du=" + JUIN).retrieve().toEntity(OBJET).getBody();
         assertThat((Integer) ligneDe(natSynthese, s.equipe().operateur()).get("planned")).isGreaterThanOrEqualTo(6);
+        // ---- analyse nationale : opérateur × poste × famille, mêmes chiffres que l'analyse du département ; filtre et accès
+        var natAnalyse = national.get().uri("/reporting/national/analyse?du=" + JUIN).retrieve().toEntity(OBJET).getBody();
+        @SuppressWarnings("unchecked") var natCellules = (List<Map<String, Object>>) natAnalyse.get("cells");
+        var natMo = natCellules.stream().filter(c -> s.equipe().operateur().toString().equals(c.get("operatorId")) && "MO".equals(c.get("profile"))).toList();
+        assertThat(natMo.stream().mapToInt(c -> (Integer) c.get("planned")).sum()).isEqualTo(6);
+        assertThat(natMo.stream().mapToInt(c -> (Integer) c.get("done")).sum()).isEqualTo(5);
+        assertThat(natMo.stream().mapToInt(c -> (Integer) c.get("late")).sum()).isEqualTo(1);
+        assertThat(natCellules).extracting(c -> c.get("profile")).doesNotContain("CS", "CD", "SE", "CO");
+        var unOperateur = (List<Map<String, Object>>) national.get().uri("/reporting/national/analyse?operateurId=" + s.equipe().operateur() + "&du=" + JUIN)
+                .retrieve().toEntity(OBJET).getBody().get("cells");
+        assertThat(unOperateur).isNotEmpty().extracting(c -> c.get("operatorId")).containsOnly(s.equipe().operateur().toString());
+        assertThat(statut(national.get().uri("/reporting/national/analyse?operateurId=" + UUID.randomUUID()).retrieve().toEntity(OBJET)))
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(statut(cd.get().uri("/reporting/national/analyse").retrieve().toEntity(OBJET))).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(statut(admin().get().uri("/reporting/national/synthese?du=" + JUIN).retrieve().toEntity(OBJET))).isEqualTo(HttpStatus.OK);
 
         // ---- périmètres : chaque niveau est réservé à son profil ; un autre secteur ne voit rien de ces chiffres
