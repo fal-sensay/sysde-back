@@ -46,6 +46,8 @@ import org.springframework.transaction.annotation.Transactional;
 class ReportingService {
 
     static final List<String> COLLABORATEURS = List.of("CF", "CO", "FS", "MO", "ES");
+    /** L'analyse nationale compte aussi le chef secteur (son planning est validé d'office). */
+    private static final List<String> POSTES_ANALYSE_NATIONALE = List.of("CS", "CF", "CO", "FS", "MO", "ES");
     private static final int ACTIVITES_MAX = 5000;
     private static final int MOIS_MAX = 24;
 
@@ -378,7 +380,7 @@ class ReportingService {
                          group by c.operateur_id, c.profil, a.categorie
                          order by c.operateur_id, c.profil, a.categorie
                         """)
-                .param("du", periode.du()).param("au", periode.au()).param("profils", COLLABORATEURS).param("op", operateurId)
+                .param("du", periode.du()).param("au", periode.au()).param("profils", POSTES_ANALYSE_NATIONALE).param("op", operateurId)
                 .query((rs, n) -> new OperatorCell(rs.getObject("operateur_id", UUID.class), rs.getString("profil"), rs.getString("categorie"),
                         rs.getInt("prevues"), rs.getInt("realisees"), rs.getInt("retard")))
                 .list();
