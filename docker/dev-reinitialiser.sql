@@ -29,7 +29,7 @@ TRUNCATE
     planning.photo_realisation, planning.rapport_visite, planning.ligne_invite,
     planning.soumission_activite, planning.ligne_planning, planning.plan_annuel,
     planning.membre_groupe, planning.groupe_vulgarisation, planning.participant,
-    plantation.plantation, referentiel.import_contour, referentiel.section;
+    plantation.plantation, referentiel.import_contour, referentiel.section_village, referentiel.section;
 
 -- Sans compte connecté (app.compte_id absent), la base n'accepte que la création d'un administrateur : c'est le mécanisme
 -- d'amorçage. Le numéro (00001, la numérotation repart à zéro) et le matricule sont attribués par la base.
@@ -40,14 +40,14 @@ DECLARE
     v_utilisateur uuid;
 BEGIN
     FOR r IN SELECT * FROM (VALUES
-        ('FIRCA',   'admin@firca.local',   'firca2026'),
-        ('APROMAC', 'admin@apromac.local', 'apromac2026')
-    ) AS t(acronyme, email, mot_de_passe) LOOP
+        ('FIRCA',   'TOURE', 'LEGER',   'admin@firca.local',   'firca2026'),
+        ('APROMAC', 'TIENE', 'ABRAHAM', 'admin@apromac.local', 'apromac2026')
+    ) AS t(acronyme, nom, prenoms, email, mot_de_passe) LOOP
         SELECT id INTO STRICT v_operateur
           FROM referentiel.operateur WHERE acronyme = r.acronyme AND supprime_le IS NULL;
 
         INSERT INTO iam.utilisateur (nom, prenoms, email)
-        VALUES ('ADMIN', r.acronyme, r.email)
+        VALUES (r.nom, r.prenoms, r.email)
         RETURNING id INTO v_utilisateur;
 
         INSERT INTO iam.compte (utilisateur_id, operateur_id, profil, statut, mot_de_passe_hash, doit_changer_mot_de_passe)
